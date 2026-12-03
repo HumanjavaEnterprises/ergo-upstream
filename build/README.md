@@ -3,14 +3,14 @@
 Takes [Amazon-FMR/Ergo-bf16](https://huggingface.co/Amazon-FMR/Ergo-bf16) to a 265 GiB GGUF that runs on one 96 GB
 card + RAM. The same steps work for any Ergo checkpoint with the same shapes (a fine-tune, a merge).
 
-CPU steps run with `CUDA_VISIBLE_DEVICES=`. Disk: 2.2 TB for the safetensors, 2.2 TB for the BF16 GGUF, ~265 GB per
+CPU steps run with `CUDA_VISIBLE_DEVICES=`. Disk: 2.2 TB for the safetensors, 2.2 TB for the BF16 GGUF, ≈265 GB per
 quant.
 
 | step | tool | runs on |
 |---|---|---|
 | 1. download BF16 (rev `f47e685`) | `hf download Amazon-FMR/Ergo-bf16 --revision f47e685ec4b5095a0880e05cc514a4026859f9ed` | network |
 | 2. convert → BF16 GGUF | `convert_hf_to_gguf.py --outtype bf16 --split-max-size 50G` | CPU |
-| 3. keep the non-expert BF16 tensors (optional) | `tools/keep-nonexpert.py src-bf16 keep-bf16` (byte-verified, ~51 GB) | CPU |
+| 3. keep the non-expert BF16 tensors (optional) | `tools/keep-nonexpert.py src-bf16 keep-bf16` (byte-verified, ≈51 GB) | CPU |
 | 4. type map | `tools/make-typemap.py config.json --check BF16-00001-of-N.gguf` | CPU |
 | 5. bootstrap quant | `tools/make-uniform-imatrix.py` → `llama-quantize --imatrix uniform` at the final map | CPU |
 | 6. calibration text | `calibration/ergo-calibration.py` (763,853 tokens in Ergo's chat format) | CPU |
@@ -37,7 +37,7 @@ Q8_0 for every non-expert tensor also means those tensors don't depend on the im
 shared expert) can be re-quantized on its own and spliced into this build.
 
 ## Bootstrap (step 5)
-`llama-quantize` refuses IQ1/IQ2 without an imatrix, and a Q2_K bootstrap (~330 GB) doesn't fit in RAM + one card.
+`llama-quantize` refuses IQ1/IQ2 without an imatrix, and a Q2_K bootstrap (≈330 GB) doesn't fit in RAM + one card.
 `make-uniform-imatrix.py` writes a flat all-ones imatrix (the same as no weighting), so the bootstrap is made at the
 final map and runs in the same placement. It only supplies activations for step 7. Don't ship it.
 

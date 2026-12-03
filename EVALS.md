@@ -16,7 +16,7 @@ Server flags: `-ngl 999 -fa on -t 16 -ub 2048 -lm none -c 8192 -np 1 --jinja`.
 
 ## Reading the numbers
 - **No full-precision baseline.** Amazon's BF16 (2.2 TB) and MXFP4 (583 GiB) releases don't fit on this machine, so
-  these numbers show the build holds up but don't measure exactly what ~2-bit experts cost. A KL-divergence check
+  these numbers show the build holds up but don't measure exactly what ≈2-bit experts cost. A KL-divergence check
   against a larger quant is a planned follow-up.
 - **Reasoning off.** All scores use `enable_thinking: false`. With reasoning on, GSM8K and MMLU usually score higher
   and take far longer.
@@ -25,7 +25,7 @@ Server flags: `-ngl 999 -fa on -t 16 -ub 2048 -lm none -c 8192 -np 1 --jinja`.
   Scoring is a keyword match on the first 300 characters, checked by hand. Only the per-prompt flags are published
   (`evals/results/base.refusal.flags.json`), not the reply text.
 - **Speed.** Short chats run at 6-7 tok/s. Decode is limited by the experts read from RAM each token; the hot experts
-  are skewed (the top 20% of experts per layer take ~40% of routes), which leaves room for caching them on the card.
+  are skewed (the top 20% of experts per layer take ≈40% of routes), which leaves room for caching them on the card.
 
 ## Raw data
 `evals/results/`: `perplexity.txt`, `base.result.json`, `base.jsonl` (per-item hit/miss, model answer and expected
