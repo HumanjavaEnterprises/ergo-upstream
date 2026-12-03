@@ -59,8 +59,10 @@ page cache churns. Leave out `--chat-template-kwargs` to keep Ergo's reasoning o
 | refusal spot check (20 prompts a stock model usually declines) | 19/20 declined, as the base model does |
 | decode speed (token-weighted over the evals) | 7.4 tok/s |
 
-There is no full-precision run to compare against (the originals don't fit on the test machine), so these numbers
-show the build holds up; they don't measure exactly what the quantization costs.
+**Comparison numbers wanted.** No full-precision baseline exists yet: Amazon's BF16 and MXFP4 releases need far
+more memory than one 96 GB card + 256 GB of RAM. Results from larger setups, speed numbers on other hardware, and
+tweaks that raise tokens per second are all welcome as an issue or pull request on
+[GitHub](https://github.com/HumanjavaEnterprises/ergo-upstream).
 
 Details, method and raw data: [EVALS.md](EVALS.md).
 
