@@ -24,7 +24,7 @@ nothing pruned and no experts dropped. It scales with the hardware:
 
 | setup | how it runs |
 |---|---|
-| one 96 GB card + 256 GB RAM | non-expert weights and the routed experts of layers 1-15 on the card, the rest in RAM; ≈7 tok/s decode (measured) |
+| one 96 GB card + 256 GB RAM | non-expert weights and the routed experts of layers 1-15 on the card, the rest in RAM; ≈7 tok/s decode, ≈10.6 with the expert cache (measured) |
 | more VRAM (a second card, or a larger one) | more expert layers move onto the GPU, about 3.8 GiB per layer, and decode speeds up as less is read from RAM |
 | enough VRAM for everything (≈270 GB+) | the whole model on the GPU |
 | 600 GB+ of VRAM | Amazon's own MXFP4 release ([Amazon-FMR/Ergo](https://huggingface.co/Amazon-FMR/Ergo), 583 GiB) or [ggml-org/Ergo-GGUF](https://huggingface.co/ggml-org/Ergo-GGUF) give higher precision |
@@ -45,6 +45,20 @@ llama-server -m Ergo-IQ2_XXS-onecard-00001-of-00007.gguf \
   --chat-template-kwargs '{"enable_thinking":false}'
 ```
 ≈7 tok/s decode on one RTX PRO 6000 Blackwell Max-Q (96 GB) + a 16-core Xeon w5-3525 with 256 GB of DDR5: 7.4 tok/s token-weighted over the eval runs (8k context, reasoning off), 6-7 tok/s on short chats. The `-ot` line keeps the routed experts of layers 1-15 on the card (≈88 GB of VRAM in use) and the rest in RAM (≈180 GB). On a card with less free VRAM, raise the first layer number in the pattern.
+
+**Faster: expert cache (≈10.6 tok/s, same weights).** Keep the routed experts of layers 1-8 on the card and turn the
+VRAM that frees up into a cache of the most-used experts from the other layers (llama.cpp's `--moe-cache-mib`):
+```bash
+llama-server -m Ergo-IQ2_XXS-onecard-00001-of-00007.gguf \
+  -c 32768 -np 1 -ngl 999 -t 16 -ub 2048 -fa on --jinja \
+  -ot 'blk\.(9|[1-5][0-9]|6[0-3])\.ffn_(up|down)_exps=CPU' --moe-cache-mib 24000 -lm none \
+  --chat-template-kwargs '{"enable_thinking":false}'
+```
+Median 10.62 tok/s against 7.34 for the command above, measured back to back on the same machine (6 generations of
+768 tokens each, ≈85 GB of VRAM in use). The cache changes where experts are computed, not what is computed. The
+eval gate has been run on the command above; on this one it is still pending. `-lm none` is required here: the cache
+needs the experts in pinned RAM. On a card with less free VRAM, lower `--moe-cache-mib`. Speed tuning is ongoing;
+results are in [EVALS.md](EVALS.md).
 
 `-lm none` loads the weights into RAM instead of memory-mapping them. With mmap, decode drops to ≈1.5 tok/s once the
 page cache churns. Leave out `--chat-template-kwargs` to keep Ergo's reasoning on.

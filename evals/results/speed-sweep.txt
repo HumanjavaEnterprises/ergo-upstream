@@ -1,0 +1,11 @@
+# Ergo-IQ2_XXS-onecard decode speed sweep: one llama-server per row, 1 warmup + 6 generations x 768 tokens, temp 0, reasoning off, -c 8192 -fa on -lm none -ub 2048.
+# A-static-tN: layers 1-15 experts on the card, N threads. H-pinP-cC: layers 1-P on the card + --moe-cache-mib C. S2-*: second sweep.
+# A-static-t16 to A-static-t32 ran beside a large upload with the CPU governor on powersave; later rows: performance governor, quiet box.
+A-static-t16: decode median 6.81 mean 6.75 min 6.05 max 7.28 tokens 3694 prompt 7.9 | 6.77 6.67 6.85 7.28 6.88 6.05
+A-static-t12: decode median 5.65 mean 5.60 min 5.41 max 5.77 tokens 3694 prompt 7.2 | 5.64 5.41 5.70 5.77 5.42 5.67
+A-static-t24: decode median 6.05 mean 5.95 min 5.42 max 6.18 tokens 3694 prompt 9.4 | 6.06 5.42 5.93 6.08 6.04 6.18
+A-static-t32: decode median 3.30 mean 2.81 min 0.95 max 4.23 tokens 3694 prompt 7.5 | 3.10 4.23 3.67 3.50 1.42 0.95
+H-pin11-c12000: decode median 8.12 mean 8.03 min 6.95 max 8.79 tokens 3687 prompt 8.9 | 8.56 6.95 8.41 8.79 7.64 7.82
+H-pin8-c24000: decode median 10.62 mean 10.48 min 8.62 max 11.89 tokens 3687 prompt 8.9 | 11.49 8.62 11.09 11.89 9.65 10.15
+A-static-t16b: decode median 7.34 mean 7.18 min 6.82 max 7.37 tokens 3694 prompt 9.6 | 6.87 6.82 7.36 7.37 7.32 7.35
+S2-static-t16: decode median 7.35 mean 7.19 min 6.69 max 7.39 tokens 3694 prompt 9.8 | 6.99 7.35 7.37 7.39 7.36 6.69
