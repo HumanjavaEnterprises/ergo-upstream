@@ -2,7 +2,6 @@
 # SPDX-License-Identifier: MIT
 # gate.sh TAG MODEL.gguf: perplexity + GSM8K 250 + MMLU 500 + refusal spot check (20), on one 96 GB card.
 # Run under a lease:  gpuhost run --vram 90000 --ram 215000 -- evals/gate.sh base /path/Ergo-...-00001-of-0000N.gguf
-# --ram caps host RAM (-lm none keeps ~190 GB of experts in RAM): past the cap the run is killed, not the machine.
 # PLACE=static (default): experts of layers 1-15 pinned on the card, the rest in RAM.
 # PLACE=hybrid: experts of layers 1-PIN pinned, the rest in RAM with an LRU cache on the card (--moe-cache-mib).
 # PLACE=cache: every routed expert in RAM + cache (needs ~250 GB of RAM: too tight on a 256 GB box).

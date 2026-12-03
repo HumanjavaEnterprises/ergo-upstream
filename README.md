@@ -63,15 +63,6 @@ results are in [EVALS.md](EVALS.md).
 `-lm none` loads the weights into RAM instead of memory-mapping them. With mmap, decode drops to ≈1.5 tok/s once the
 page cache churns. Leave out `--chat-template-kwargs` to keep Ergo's reasoning on.
 
-**Cap the RAM on a shared machine.** Weights loaded with `-lm none` can't be paged out. Two runs at once, or one run
-next to other heavy work, can exhaust memory and stall the whole system rather than end in a clean out-of-memory
-error. On a systemd machine, run the server in a capped scope so only the server is killed if it outgrows its
-budget:
-```bash
-systemd-run --user --scope -p MemoryMax=210G -p MemorySwapMax=0 -- llama-server -m Ergo-IQ2_XXS-onecard-00001-of-00007.gguf ...
-```
-One server needs ≈190 GB of RAM. Run one at a time on a 256 GB machine.
-
 ## Quality
 
 | eval | result |
