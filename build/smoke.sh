@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# smoke.sh MODEL.gguf [OT_REGEX] — 3 prompts, temperature 0, thinking off, one card (run under gpuhost run).
+# smoke.sh MODEL.gguf [OT_REGEX] — 3 prompts, temperature 0, thinking off, one card
+# (run under gpuhost run --vram 90000 --ram 215000: the RAM cap kills the run, not the machine, if it outgrows memory).
 # Default placement: non-expert weights + experts of layers 1-15 on the card, the rest of the experts in RAM.
 set -euo pipefail
 M=$1; OT=${2:-'blk\.(1[6-9]|[2-6][0-9])\.ffn_(up|down)_exps=CPU'}
