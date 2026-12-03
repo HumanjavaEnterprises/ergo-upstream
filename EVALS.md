@@ -33,10 +33,14 @@ Server flags: `-ngl 999 -fa on -t 16 -ub 2048 -lm none -c 8192 -np 1 --jinja`.
   | layers 1-15 experts on the card, 16 threads (the published command) | 7.34 |
   | same, 12 / 24 / 32 threads | 5.65 / 6.05 / 3.30 |
   | layers 1-11 on the card + `--moe-cache-mib 12000` | 8.12 |
-  | layers 1-8 on the card + `--moe-cache-mib 24000` | **10.62** |
+  | layers 1-8 on the card + `--moe-cache-mib 24000` | 10.62 |
+  | same + `--moe-cache-cpu-share` 0.3 / 0.5 / 0.6 | 12.77 / 15.16 / 16.35 |
+  | same + `--moe-cache-cpu-share 0.7` | **16.87** |
+  | same + `--moe-cache-cpu-share 1.0` (every miss on the CPU) | 6.96 |
 
   The 12/24/32-thread rows ran next to a large upload, so treat them as indicative; 16 threads (one per physical
-  core) is the setting to use. More layouts are being measured.
+  core) is the setting to use. The control (the published command) re-measured at 7.41 in the same session as the
+  cpu-share rows. More layouts are being measured.
 - **Speed.** Short chats run at 6-7 tok/s. Decode is limited by the experts read from RAM each token; the hot experts
   are skewed (the top 20% of experts per layer take ≈40% of routes), which leaves room for caching them on the card.
 

@@ -1,6 +1,7 @@
 # Ergo-IQ2_XXS-onecard decode speed sweep: one llama-server per row, 1 warmup + 6 generations x 768 tokens, temp 0, reasoning off, -c 8192 -fa on -lm none -ub 2048.
 # A-static-tN: layers 1-15 experts on the card, N threads. H-pinP-cC: layers 1-P on the card + --moe-cache-mib C. S2-*: second sweep.
 # A-static-t16 to A-static-t32 ran beside a large upload with the CPU governor on powersave; later rows: performance governor, quiet box.
+# S3-*: third sweep (2026-12-03), host RAM leased + capped; pin8 = layers 1-8 on the card + --moe-cache-mib 24000, sNN = --moe-cache-cpu-share 0.NN.
 A-static-t16: decode median 6.81 mean 6.75 min 6.05 max 7.28 tokens 3694 prompt 7.9 | 6.77 6.67 6.85 7.28 6.88 6.05
 A-static-t12: decode median 5.65 mean 5.60 min 5.41 max 5.77 tokens 3694 prompt 7.2 | 5.64 5.41 5.70 5.77 5.42 5.67
 A-static-t24: decode median 6.05 mean 5.95 min 5.42 max 6.18 tokens 3694 prompt 9.4 | 6.06 5.42 5.93 6.08 6.04 6.18
@@ -9,3 +10,12 @@ H-pin11-c12000: decode median 8.12 mean 8.03 min 6.95 max 8.79 tokens 3687 promp
 H-pin8-c24000: decode median 10.62 mean 10.48 min 8.62 max 11.89 tokens 3687 prompt 8.9 | 11.49 8.62 11.09 11.89 9.65 10.15
 A-static-t16b: decode median 7.34 mean 7.18 min 6.82 max 7.37 tokens 3694 prompt 9.6 | 6.87 6.82 7.36 7.37 7.32 7.35
 S2-static-t16: decode median 7.35 mean 7.19 min 6.69 max 7.39 tokens 3694 prompt 9.8 | 6.99 7.35 7.37 7.39 7.36 6.69
+S2-pin8-c24000: decode median 10.61 mean 10.48 min 8.62 max 11.87 tokens 3687 prompt 8.9 | 11.55 8.62 11.07 11.87 9.64 10.14
+S2-pin8-c24000-s1: decode median 6.96 mean 6.98 min 6.70 max 7.32 tokens 3733 prompt 12.9 | 6.72 6.90 6.70 7.32 7.02 7.25
+S2-pin8-c24000-s05: decode median 15.11 mean 14.90 min 13.06 max 16.46 tokens 3771 prompt 10.4 | 15.50 13.06 15.61 16.46 14.04 14.73
+S2-pin6-c32000: decode median 11.60 mean 11.41 min 9.35 max 12.91 tokens 3687 prompt 8.8 | 12.55 9.35 12.14 12.91 10.44 11.07
+S3-static-t16: decode median 7.41 mean 7.41 min 7.40 max 7.42 tokens 3694 prompt 9.7 | 7.41 7.40 7.41 7.42 7.40 7.41
+S3-pin8-s05: decode median 15.16 mean 14.98 min 13.19 max 16.41 tokens 3771 prompt 10.5 | 15.85 13.19 15.61 16.41 14.09 14.72
+S3-pin8-s03: decode median 12.77 mean 12.57 min 10.52 max 14.09 tokens 3713 prompt 9.8 | 13.47 10.52 13.21 14.09 11.82 12.32
+S3-pin8-s07: decode median 16.87 mean 16.61 min 14.97 max 17.82 tokens 3809 prompt 10.9 | 17.32 14.97 17.28 17.82 15.81 16.45
+S3-pin8-s06: decode median 16.35 mean 16.05 min 14.25 max 17.35 tokens 3840 prompt 10.8 | 16.85 14.25 16.65 17.35 15.16 16.06

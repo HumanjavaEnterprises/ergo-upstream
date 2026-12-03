@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# run-imatrix.sh BOOT.gguf CALIB.txt OUT.imatrix.gguf — build step 7, two cards (run under `gpurun --cards 2`).
+# run-imatrix.sh BOOT.gguf CALIB.txt OUT.imatrix.gguf — build step 7, two cards (run under `gpurun --cards 2 --ram <MiB>`,
+# sized to the ~119 GiB of RAM experts plus headroom; the job is killed past its RAM grant).
 # Default layer split puts blocks 0-31 on CUDA0 and 32-63 on CUDA1. Experts of blocks 1-16 and 33-48 stay on their
 # card (~61 GiB each next to ~12 GiB of non-expert weights); the other 31 blocks' experts load into RAM (~119 GiB,
 # --load-mode none: mmap with a full page cache read them from disk, 4x slower in the smoke test).
