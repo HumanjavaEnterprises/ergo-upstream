@@ -4,6 +4,8 @@
 # Run under a lease:  gpuhost run --vram 90000 --ram 215000 -- evals/gate.sh base /path/Ergo-...-00001-of-0000N.gguf
 # PLACE=static (default): experts of layers 1-15 pinned on the card, the rest in RAM.
 # PLACE=hybrid: experts of layers 1-PIN pinned, the rest in RAM with an LRU cache on the card (--moe-cache-mib).
+# PLACE=twocard: two 96 GB cards: experts of layers 1-15 on CUDA0, 16-30 on CUDA1, the rest in RAM, plus the cache
+#   (CACHE default 16000). Lease with --cards 2.
 # PLACE=cache: every routed expert in RAM + cache (needs ~250 GB of RAM: too tight on a 256 GB box).
 # CACHE_RAM: llama-server prompt-cache MiB in host RAM (default 0: its 8 GiB default overflows a 256 GB box here).
 # EXTRA_ARGS: extra llama.cpp flags for every run, e.g. EXTRA_ARGS='--moe-cache-cpu-share 0.7'.
@@ -13,6 +15,9 @@ BIN=${LLAMA_BIN:?set LLAMA_BIN to llama.cpp/build/bin}; PORT=${PORT:-18927}
 case "${PLACE:-static}" in
   cache)  PL=(-ot '_exps=CPU' --moe-cache-mib "${CACHE:-60000}") ;;
   static) PL=(-ot 'blk\.(1[6-9]|[2-6][0-9])\.ffn_(up|down)_exps=CPU') ;;
+  twocard) X='ffn_(up|down)_exps'
+          PL=(-ot "blk\\.([1-9]|1[0-5])\\.$X=CUDA0" -ot "blk\\.(1[6-9]|2[0-9]|30)\\.$X=CUDA1" -ot "blk\\..*\\.$X=CPU"
+              -ts 1,1 --moe-cache-mib "${CACHE:-16000}") ;;
   hybrid) PL=(-ot "blk\.($(seq -s'|' $((${PIN:-11} + 1)) 63))\.ffn_(up|down)_exps=CPU" --moe-cache-mib "${CACHE:-12000}") ;;
 esac
 read -ra XA <<< "${EXTRA_ARGS:-}"

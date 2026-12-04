@@ -47,6 +47,12 @@ Server flags: `-ngl 999 -fa on -t 16 -ub 2048 -lm none -c 8192 -np 1 --jinja`.
   static run: GSM8K 3 items flip each way, MMLU 6 lost and 5 gained (exact McNemar p = 1.0 for both); the CPU and GPU
   compute the cache misses with different kernels, so a few greedy answers land differently. Raw data:
   `evals/results/cache07p8.*`.
+- **Two-card speed sweep** (two RTX PRO 6000 Blackwell Max-Q, explicit per-card `-ot ...=CUDA0/CUDA1` placement,
+  `-ts 1,1`, 6 generations of 768 tokens): the one-card command with both cards visible 7.38 tok/s; layers 1-34 on
+  the cards 10.82; layers 1-38 12.05; layers 1-30 plus `--moe-cache-mib 16000 --moe-cache-cpu-share 0.7` 20.98.
+- **Eval gate on the two-card command** (`PLACE=twocard EXTRA_ARGS='--moe-cache-cpu-share 0.7'` in `evals/gate.sh`):
+  perplexity 3.2526 ± 0.0311, GSM8K 243/250, MMLU 414/500, refusals 19/20, 20.0 tok/s token-weighted
+  (27,936 tokens). Against the static run: GSM8K 2 lost and 4 gained (exact McNemar p = 0.69), MMLU 7 lost and 8 gained (p = 1.0), refusal flags identical. Raw data: `evals/results/twocard-p30c16.*`.
 - **Speed.** Short chats run at 6-7 tok/s. Decode is limited by the experts read from RAM each token; the hot experts
   are skewed (the top 20% of experts per layer take ≈40% of routes), which leaves room for caching them on the card.
 

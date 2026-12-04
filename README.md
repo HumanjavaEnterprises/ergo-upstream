@@ -25,6 +25,7 @@ nothing pruned and no experts dropped. It scales with the hardware:
 | setup | how it runs |
 |---|---|
 | one 96 GB card + 256 GB RAM | non-expert weights and the routed experts of layers 1-15 on the card, the rest in RAM; ≈7 tok/s decode, ≈17 with the expert cache (measured) |
+| two 96 GB cards + 256 GB RAM | routed experts of layers 1-30 split across the cards, the rest in RAM, plus the expert cache; ≈21 tok/s decode (measured) |
 | more VRAM (a second card, or a larger one) | more expert layers move onto the GPU, about 3.8 GiB per layer, and decode speeds up as less is read from RAM |
 | enough VRAM for everything (≈270 GB+) | the whole model on the GPU |
 | 600 GB+ of VRAM | Amazon's own MXFP4 release ([Amazon-FMR/Ergo](https://huggingface.co/Amazon-FMR/Ergo), 583 GiB) or [ggml-org/Ergo-GGUF](https://huggingface.co/ggml-org/Ergo-GGUF) give higher precision |
@@ -64,6 +65,21 @@ it, so this command needs ≈215 GiB of free RAM. `--cache-ram 0` turns off llam
 by default), which otherwise grows on top of that over many requests. On a card with less free VRAM, lower
 `--moe-cache-mib`. Speed tuning is ongoing;
 results are in [EVALS.md](EVALS.md).
+
+**Two 96 GB cards (≈21 tok/s, same weights).** Split the routed experts of layers 1-30 across the two cards and
+add the expert cache on top:
+```bash
+llama-server -m Ergo-IQ2_XXS-onecard-00001-of-00007.gguf \
+  -c 32768 -np 1 -ngl 999 -t 16 -ub 2048 -fa on --jinja -ts 1,1 \
+  -ot 'blk\.([1-9]|1[0-5])\.ffn_(up|down)_exps=CUDA0' -ot 'blk\.(1[6-9]|2[0-9]|30)\.ffn_(up|down)_exps=CUDA1' \
+  -ot 'blk\..*\.ffn_(up|down)_exps=CPU' --moe-cache-mib 16000 --moe-cache-cpu-share 0.7 -lm none \
+  --cache-ram 0 --chat-template-kwargs '{"enable_thinking":false}'
+```
+Median 20.98 tok/s on two RTX PRO 6000 Blackwell Max-Q (≈82 + ≈84 GB of VRAM in use) and the same CPU, 6 generations
+of 768 tokens each. The `-ot` patterns are matched in order: CUDA0, then CUDA1, then RAM for the rest. Without the
+cache, layers 1-38 split across the two cards run at 12.1 tok/s, and the one-card command above with both cards
+visible runs at 7.4. Eval gate on this command: perplexity 3.2526 (identical), GSM8K 243/250, MMLU 414/500,
+the same 19/20 refusals, 20.0 tok/s token-weighted over the evals. ≈130 GiB of RAM in use.
 
 `-lm none` loads the weights into RAM instead of memory-mapping them. With mmap, decode drops to ≈1.5 tok/s once the
 page cache churns. Leave out `--chat-template-kwargs` to keep Ergo's reasoning on.
