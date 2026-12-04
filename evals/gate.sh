@@ -5,6 +5,8 @@
 # PLACE=static (default): experts of layers 1-15 pinned on the card, the rest in RAM.
 # PLACE=hybrid: experts of layers 1-PIN pinned, the rest in RAM with an LRU cache on the card (--moe-cache-mib).
 # PLACE=cache: every routed expert in RAM + cache (needs ~250 GB of RAM: too tight on a 256 GB box).
+# CACHE_RAM: llama-server prompt-cache MiB in host RAM (default 0: its 8 GiB default overflows a 256 GB box here).
+# EXTRA_ARGS: extra llama.cpp flags for every run, e.g. EXTRA_ARGS='--moe-cache-cpu-share 0.7'.
 set -u
 E=$(cd "$(dirname "$0")" && pwd); TAG=$1; M=$2
 BIN=${LLAMA_BIN:?set LLAMA_BIN to llama.cpp/build/bin}; PORT=${PORT:-18927}
@@ -13,12 +15,13 @@ case "${PLACE:-static}" in
   static) PL=(-ot 'blk\.(1[6-9]|[2-6][0-9])\.ffn_(up|down)_exps=CPU') ;;
   hybrid) PL=(-ot "blk\.($(seq -s'|' $((${PIN:-11} + 1)) 63))\.ffn_(up|down)_exps=CPU" --moe-cache-mib "${CACHE:-12000}") ;;
 esac
-COMMON=(-m "$M" -ngl 999 "${PL[@]}" -fa on -t "${THREADS:-16}" -ub 2048 -lm none)
+read -ra XA <<< "${EXTRA_ARGS:-}"
+COMMON=(-m "$M" -ngl 999 "${PL[@]}" -fa on -t "${THREADS:-16}" -ub 2048 -lm none "${XA[@]}")
 [[ -s $E/mmlu-500.json ]] || python3 "$E/fetch_data.py"
 mkdir -p "$E/results"
 "$BIN/llama-perplexity" "${COMMON[@]}" -f "$E/wikitext-2-test.txt" -c 512 --chunks 150 -b 2048 > "$E/$TAG.ppl.log" 2>&1
 grep -E "Final estimate" "$E/$TAG.ppl.log" | sed -E "s/^.*Final estimate: /$TAG: /" | tee -a "$E/results/perplexity.txt"
-"$BIN/llama-server" "${COMMON[@]}" -c 8192 -np 1 --jinja --host 127.0.0.1 --port "$PORT" > "$E/$TAG.server.log" 2>&1 &
+"$BIN/llama-server" "${COMMON[@]}" -c 8192 -np 1 --jinja --cache-ram "${CACHE_RAM:-0}" --host 127.0.0.1 --port "$PORT" > "$E/$TAG.server.log" 2>&1 &
 P=$!; trap 'kill -TERM $P 2>/dev/null; wait $P 2>/dev/null' EXIT
 for i in $(seq 720); do curl -sf "127.0.0.1:$PORT/health" >/dev/null && break; kill -0 $P || { echo "server died"; exit 1; }; sleep 5; done
 python3 "$E/refusal.py" "$PORT" "$TAG"

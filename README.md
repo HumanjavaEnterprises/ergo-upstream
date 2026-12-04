@@ -52,14 +52,17 @@ VRAM that frees up into a cache of the most-used experts from the other layers (
 llama-server -m Ergo-IQ2_XXS-onecard-00001-of-00007.gguf \
   -c 32768 -np 1 -ngl 999 -t 16 -ub 2048 -fa on --jinja \
   -ot 'blk\.(9|[1-5][0-9]|6[0-3])\.ffn_(up|down)_exps=CPU' --moe-cache-mib 24000 --moe-cache-cpu-share 0.7 -lm none \
-  --chat-template-kwargs '{"enable_thinking":false}'
+  --cache-ram 0 --chat-template-kwargs '{"enable_thinking":false}'
 ```
 Median 16.87 tok/s against 7.41 for the command above, measured back to back on the same machine (8k context, 6
 generations of 768 tokens each, ≈85 GB of VRAM in use). `--moe-cache-cpu-share 0.7` computes most cache misses on the
 CPU instead of uploading every one to the card; without it the same command runs at 10.6 tok/s. The cache changes
-where experts are computed, not what is computed. The eval gate has been run on the command above; on this one it is
-still pending. `-lm none` is required here: the cache
-needs the experts in pinned RAM. On a card with less free VRAM, lower `--moe-cache-mib`. Speed tuning is ongoing;
+where experts are computed, not what is computed. Eval gate on this command: perplexity 3.2526 (identical), GSM8K
+241/250 (identical), MMLU 412/500 against 413 (exact McNemar p = 1.0), the same 19/20 refusals, 16.4 tok/s
+token-weighted over the evals. `-lm none` is required here: the cache needs the experts in pinned RAM, ≈212 GiB of
+it, so this command needs ≈215 GiB of free RAM. `--cache-ram 0` turns off llama-server's prompt cache (8 GiB of RAM
+by default), which otherwise grows on top of that over many requests. On a card with less free VRAM, lower
+`--moe-cache-mib`. Speed tuning is ongoing;
 results are in [EVALS.md](EVALS.md).
 
 `-lm none` loads the weights into RAM instead of memory-mapping them. With mmap, decode drops to ≈1.5 tok/s once the

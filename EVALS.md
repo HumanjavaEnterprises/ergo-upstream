@@ -41,6 +41,12 @@ Server flags: `-ngl 999 -fa on -t 16 -ub 2048 -lm none -c 8192 -np 1 --jinja`.
   The 12/24/32-thread rows ran next to a large upload, so treat them as indicative; 16 threads (one per physical
   core) is the setting to use. The control (the published command) re-measured at 7.41 in the same session as the
   cpu-share rows. More layouts are being measured.
+- **Eval gate on the expert-cache command** (layers 1-8 on the card, `--moe-cache-mib 24000 --moe-cache-cpu-share 0.7
+  --cache-ram 0`, `PLACE=hybrid PIN=8 CACHE=24000` in `evals/gate.sh`): perplexity 3.2526 ± 0.0311, GSM8K 241/250,
+  MMLU 412/500, refusals 19/20 with the same per-prompt flags, 16.4 tok/s token-weighted (28,376 tokens). Against the
+  static run: GSM8K 3 items flip each way, MMLU 6 lost and 5 gained (exact McNemar p = 1.0 for both); the CPU and GPU
+  compute the cache misses with different kernels, so a few greedy answers land differently. Raw data:
+  `evals/results/cache07p8.*`.
 - **Speed.** Short chats run at 6-7 tok/s. Decode is limited by the experts read from RAM each token; the hot experts
   are skewed (the top 20% of experts per layer take ≈40% of routes), which leaves room for caching them on the card.
 
