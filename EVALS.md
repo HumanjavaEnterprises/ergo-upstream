@@ -53,6 +53,26 @@ Server flags: `-ngl 999 -fa on -t 16 -ub 2048 -lm none -c 8192 -np 1 --jinja`.
 - **Eval gate on the two-card command** (`PLACE=twocard EXTRA_ARGS='--moe-cache-cpu-share 0.7'` in `evals/gate.sh`):
   perplexity 3.2526 ± 0.0311, GSM8K 243/250, MMLU 414/500, refusals 19/20, 20.0 tok/s token-weighted
   (27,936 tokens). Against the static run: GSM8K 2 lost and 4 gained (exact McNemar p = 0.69), MMLU 7 lost and 8 gained (p = 1.0), refusal flags identical. Raw data: `evals/results/twocard-p30c16.*`.
+- **Two-card update (2026-12-25), fewer layers and a bigger cache** (llama.cpp `29bf7a1b`, `evals/speed.sh`, 3 prompts of 256
+  tokens, each run once to fill the cache and then measured on the repeat, one server start per row; a shorter test than the
+  sweep above, with the previous command as the control). First-pass speed was ≈26.2 for the new command and ≈19.6 for the
+  previous one:
+
+  | experts on the cards | `--moe-cache-mib` | tok/s |
+  |---|---|---|
+  | layers 1-30 (previous command) | 16000 | 20.01, 20.27 |
+  | layers 1-15 and 33-47 | 16000 | 23.81 |
+  | layers 1-8 and 33-40 | 64000 | 28.31 |
+  | **layers 1-8 and 33-40** | **80000** | **30.96** |
+  | layers 1-6 and 33-38 | 94000 | 30.74 |
+
+  Raw rows: `evals/results/tune1.speed.txt`, `evals/results/tune2.speed.txt`. All rows use `--moe-cache-cpu-share 0.7`.
+  Layers 1-4 and 33-36 with a 90000 cache were not measured: that needs ≈212 GiB of RAM, too close to this machine's limit.
+- **Eval gate on the updated two-card command** (`PLACE=pins PINS=1-8,33-40 CACHE=80000 TS=1,1
+  EXTRA_ARGS='--moe-cache-cpu-share 0.7'` in `evals/gate.sh`): perplexity 3.2526 ± 0.0311, GSM8K 239/250, MMLU 415/500,
+  refusals 19/20, 30.4 tok/s token-weighted (28,445 tokens). Against the previous two-card run: GSM8K 5
+  lost and 1 gained (exact McNemar p = 0.22), MMLU 6 lost and 7 gained (p = 1.0). Against the static run: GSM8K 3 lost
+  and 1 gained (p = 0.63), MMLU 7 lost and 9 gained (p = 0.80). Refusal flags are identical. Raw data: `evals/results/twocard-tuned.*`.
 - **Speed.** Short chats run at 6-7 tok/s. Decode is limited by the experts read from RAM each token; the hot experts
   are skewed (the top 20% of experts per layer take ≈40% of routes), which leaves room for caching them on the card.
 

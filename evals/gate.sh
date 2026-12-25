@@ -7,6 +7,8 @@
 # PLACE=twocard: two 96 GB cards: experts of layers 1-15 on CUDA0, 16-30 on CUDA1, the rest in RAM, plus the cache
 #   (CACHE default 16000). Lease with --cards 2.
 # PLACE=cache: every routed expert in RAM + cache (needs ~250 GB of RAM: too tight on a 256 GB box).
+# PLACE=pins: experts of the layers in PINS (such as 1-8,33-40) stay on the card that runs them, the rest in RAM, plus the
+#   cache. Two cards: TS=1,1 and a lease with --cards 2.
 # CACHE_RAM: llama-server prompt-cache MiB in host RAM (default 0: its 8 GiB default overflows a 256 GB box here).
 # EXTRA_ARGS: extra llama.cpp flags for every run, e.g. EXTRA_ARGS='--moe-cache-cpu-share 0.7'.
 set -u
@@ -19,6 +21,11 @@ case "${PLACE:-static}" in
           PL=(-ot "blk\\.([1-9]|1[0-5])\\.$X=CUDA0" -ot "blk\\.(1[6-9]|2[0-9]|30)\\.$X=CUDA1" -ot "blk\\..*\\.$X=CPU"
               -ts 1,1 --moe-cache-mib "${CACHE:-16000}") ;;
   hybrid) PL=(-ot "blk\.($(seq -s'|' $((${PIN:-11} + 1)) 63))\.ffn_(up|down)_exps=CPU" --moe-cache-mib "${CACHE:-12000}") ;;
+  pins)   CPU=$(python3 -c '
+import sys; on = set()
+for r in sys.argv[1].split(","): a, _, b = r.partition("-"); on |= set(range(int(a), int(b or a) + 1))
+print("|".join(str(i) for i in range(1, 64) if i not in on))' "${PINS:?set PINS}")
+          PL=(-ot "blk\\.($CPU)\\.ffn_(up|down)_exps=CPU" ${TS:+-ts "$TS"} --moe-cache-mib "${CACHE:?set CACHE}") ;;
 esac
 read -ra XA <<< "${EXTRA_ARGS:-}"
 COMMON=(-m "$M" -ngl 999 "${PL[@]}" -fa on -t "${THREADS:-16}" -ub 2048 -lm none "${XA[@]}")

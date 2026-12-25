@@ -1,0 +1,3 @@
+pins:cache:share release2:16000:0.7  20.01 tok/s  (732 tokens)  VRAM 81720 MiB+83658 MiB
+pins:cache:share 1-15,33-47:16000:0.7  23.81 tok/s  (724 tokens)  VRAM 81493 MiB+83736 MiB
+pins:cache:share 1-8,33-40:64000:0.7  28.31 tok/s  (708 tokens)  VRAM 78301 MiB+80522 MiB
