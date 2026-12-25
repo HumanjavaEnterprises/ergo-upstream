@@ -78,7 +78,7 @@ llama-server -m Ergo-IQ2_XXS-onecard-00001-of-00007.gguf \
 Updated 2026-12-25: 31.0 tok/s against 20.3 for the previous two-card command (layers 1-30 on the cards and a 16 GB
 cache), measured back to back on two RTX PRO 6000 Blackwell Max-Q and the same CPU (8k context, 3 prompts of 256
 tokens, each run once to fill the cache and then measured on the repeat). On text the cache hasn't seen it starts slower, at
-≈26 tok/s on the same prompts; over the evals it averages 30.4 against 20.0. It uses ≈86 + ≈89 GB of VRAM
+≈26 tok/s on the same prompts; over the evals it averages 30.4 against 20.0. It uses ≈84 + ≈86 GiB of VRAM
 at this 8k context (longer contexts need more: lower `--moe-cache-mib`) and needs ≈195 GiB of free RAM (≈181 GiB of it for the experts).
 With less, the previous command still works with ≈130 GiB of RAM in use:
 `-ot 'blk\.([1-9]|1[0-5])\.ffn_(up|down)_exps=CUDA0' -ot 'blk\.(1[6-9]|2[0-9]|30)\.ffn_(up|down)_exps=CUDA1'
