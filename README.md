@@ -45,7 +45,7 @@ llama-server -m Ergo-IQ2_XXS-onecard-00001-of-00007.gguf \
   -ot 'blk\.(1[6-9]|[2-6][0-9])\.ffn_(up|down)_exps=CPU' -lm none \
   --chat-template-kwargs '{"enable_thinking":false}'
 ```
-≈7 tok/s decode on one RTX PRO 6000 Blackwell Max-Q (96 GB) + a 16-core Xeon w5-3525 with 256 GB of DDR5: 7.4 tok/s token-weighted over the eval runs (8k context, reasoning off), 6-7 tok/s on short chats. The `-ot` line keeps the routed experts of layers 1-15 on the card (≈88 GB of VRAM in use) and the rest in RAM (≈180 GB). On a card with less free VRAM, raise the first layer number in the pattern.
+≈7 tok/s decode on one RTX PRO 6000 Blackwell Max-Q (96 GB) + a 16-core Xeon w5-3525 with 256 GB of DDR5: 7.4 tok/s token-weighted over the eval runs (8k context, reasoning off), 6-7 tok/s on short chats. The `-ot` line keeps the routed experts of layers 1-15 on the card (≈88 GB of VRAM in use) and the rest in RAM (≈184 GiB of experts in RAM plus overhead). On a card with less free VRAM, raise the first layer number in the pattern.
 
 **Faster: expert cache (≈17 tok/s, same weights).** Keep the routed experts of layers 1-8 on the card and turn the
 VRAM that frees up into a cache of the most-used experts from the other layers (llama.cpp's `--moe-cache-mib`):
@@ -56,7 +56,7 @@ llama-server -m Ergo-IQ2_XXS-onecard-00001-of-00007.gguf \
   --cache-ram 0 --chat-template-kwargs '{"enable_thinking":false}'
 ```
 Median 16.87 tok/s against 7.41 for the command above, measured back to back on the same machine (8k context, 6
-generations of 768 tokens each, ≈85 GB of VRAM in use). `--moe-cache-cpu-share 0.7` computes most cache misses on the
+generations of 768 tokens each, ≈85 GiB of VRAM in use). `--moe-cache-cpu-share 0.7` computes most cache misses on the
 CPU instead of uploading every one to the card; without it the same command runs at 10.6 tok/s. The cache changes
 where experts are computed, not what is computed. Eval gate on this command: perplexity 3.2526 (identical), GSM8K
 241/250 (identical), MMLU 412/500 against 413 (exact McNemar p = 1.0), the same 19/20 refusals, 16.4 tok/s
@@ -65,6 +65,22 @@ it, so this command needs ≈215 GiB of free RAM. `--cache-ram 0` turns off llam
 by default), which otherwise grows on top of that over many requests. On a card with less free VRAM, lower
 `--moe-cache-mib`. Speed tuning is ongoing;
 results are in [EVALS.md](EVALS.md).
+
+**Lower-RAM option for the expert cache: one 96 GB card + about 200 GiB of RAM.** If the expert-cache command above doesn't fit in your
+RAM, keep the routed experts of layers 1-12 on the card (four more) and give the cache less room:
+```bash
+llama-server -m Ergo-IQ2_XXS-onecard-00001-of-00007.gguf \
+  -c 32768 -np 1 -ngl 999 -t 16 -ub 2048 -fa on --jinja \
+  -ot 'blk\.(1[3-9]|[2-5][0-9]|6[0-3])\.ffn_(up|down)_exps=CPU' --moe-cache-mib 8384 --moe-cache-cpu-share 0.7 -lm none \
+  --cache-ram 0 --chat-template-kwargs '{"enable_thinking":false}'
+```
+About 200 GiB for the model (measured peak 200.0 GiB) plus room for the system, and ≈85 GiB of VRAM. It costs speed: about 22% slower than the
+expert-cache command above on the eval runs (12.4-12.7 against 16.0-16.4 tok/s; these runs used a 32k window with short prompts and the newer llama.cpp build 29bf7a1b, the
+earlier ones 8k). Short chats run at 13-15 tok/s, longer copy and edit tasks at 11-13. Quality shows no significant difference from that command:
+perplexity 3.2526 (identical), GSM8K 242/250 against 241, MMLU 420/500 against 412 (exact McNemar p = 1.0 and 0.10), the same 19/20 refusals.
+With a little less RAM than this, use the first command (≈184 GiB of experts in RAM plus overhead, ≈7 tok/s).
+
+Optional: a [custom llama.cpp build](docs/faster-cpu-kernels.md) with AVX-512 CPU kernels runs this lower-RAM command about 6-7% faster, until a llama.cpp release includes them.
 
 **Two 96 GB cards (≈31 tok/s, same weights).** Keep the routed experts of 16 layers on the cards, 8 on each (layers
 1-8 and 33-40), and give the rest of the VRAM to the expert cache:

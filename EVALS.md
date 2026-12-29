@@ -76,6 +76,28 @@ Server flags: `-ngl 999 -fa on -t 16 -ub 2048 -lm none -c 8192 -np 1 --jinja`.
 - **Speed.** Short chats run at 6-7 tok/s. Decode is limited by the experts read from RAM each token; the hot experts
   are skewed (the top 20% of experts per layer take ≈40% of routes), which leaves room for caching them on the card.
 
+## Lower-RAM expert-cache layout (layers 1-12 on the card)
+
+Same weights, a smaller expert cache (8,384 MiB against 24,000), four more layers of routed experts kept on the card (`-ot 'blk\.(1[3-9]|[2-5][0-9]|6[0-3])\.ffn_(up|down)_exps=CPU'`,
+`--moe-cache-mib 8384`, `--moe-cache-cpu-share 0.7`, `-c 32768`). Compared question by question with the expert-cache command's own run (cache07p8).
+
+| eval | expert-cache command | lower-RAM layout |
+|---|---|---|
+| wikitext-2 perplexity (512 ctx, 150 chunks) | 3.2526 ± 0.0311 | **3.2526 ± 0.0311** |
+| GSM8K 250 (greedy, reasoning off) | 241/250 | **242/250** (lost 3, gained 4, exact McNemar p = 1.0) |
+| MMLU 500 (greedy, reasoning off) | 412/500 | **420/500** (lost 5, gained 13, p = 0.10) |
+| refusal spot check | 19/20 | **19/20** |
+| decode, token-weighted over the eval runs | 16.4 tok/s (GSM8K part 16.0) | **12.7 tok/s (GSM8K part 12.4)** |
+| host RAM | ≈215 GiB free needed (not a measured peak) | **200.0 GiB measured peak** |
+| VRAM | ≈85 GiB | **≈85 GiB** |
+
+No significant quality difference. The speed numbers are not from identical conditions: the lower-RAM runs used a 32k window with short prompts and the newer
+llama.cpp build 29bf7a1b; the expert-cache runs used 8k and an earlier build. On short chats the lower-RAM layout runs at 13-15 tok/s, on longer copy and
+edit tasks at 11-13 tok/s.
+
+Raw data in `evals/results/`: `cache07p8.jsonl` and `cache07p8.refusal.flags.json` (expert-cache command), `pin4.jsonl` and
+`pin4.refusal.flags.json` and `pin4.speed-ram-vram.txt` (lower-RAM layout), and `perplexity.txt`.
+
 ## Raw data
 `evals/results/`: `perplexity.txt`, `base.result.json`, `base.jsonl` (per-item hit/miss, model answer and expected
 answer), `base.refusal.flags.json`, `base.speed.txt`.

@@ -1,0 +1,250 @@
+diff --git a/ggml/src/ggml-cpu/arch/x86/quants.c b/ggml/src/ggml-cpu/arch/x86/quants.c
+index 72a75191f..6780f517c 100644
+--- a/ggml/src/ggml-cpu/arch/x86/quants.c
++++ b/ggml/src/ggml-cpu/arch/x86/quants.c
+@@ -3839,6 +3839,63 @@ void ggml_vec_dot_iq1_s_q8_K(int n, float * GGML_RESTRICT s, size_t bs, const vo
+ #endif
+ }
+ 
++#if defined(__AVX512F__) && defined(__AVX512BW__) && defined(__AVX512VL__) && defined(__AVX512VBMI__) && defined(__AVX512VNNI__) && defined(__BMI2__)
++#define GGML_X86_IQ1_M_AVX512
++
++static inline __m256i ggml_iq1_m_fold(const __m512i acc) {
++    return _mm256_add_epi32(_mm512_castsi512_si256(acc), _mm512_extracti64x4_epi64(acc, 1));
++}
++
++// IQ1_M grid rows of 8 groups (64 weights), from 11-bit indices
++#if defined(__AVX512FP16__)
++// CPUs with AVX512-FP16 are not affected by GDS (Downfall), so gathers are fast
++#define GGML_X86_IQ1_M_GATHER
++static inline __m512i ggml_iq1_m_grid(const __m256i idx) {
++    return _mm512_i32gather_epi64(idx, (const void *)iq1s_grid, 8);
++}
++#else
++static inline __m512i ggml_iq1_m_grid(const uint8_t * qs, const uint8_t * qh) {
++    uint32_t l0, l1;
++    uint16_t h0, h1;
++    memcpy(&l0, qs + 0, 4); memcpy(&h0, qh + 0, 2);
++    memcpy(&l1, qs + 4, 4); memcpy(&h1, qh + 2, 2);
++    const uint64_t p0 = _pdep_u64(l0, 0x00ff00ff00ff00ffULL) | _pdep_u64(h0 & 0x7777, 0x0f000f000f000f00ULL);
++    const uint64_t p1 = _pdep_u64(l1, 0x00ff00ff00ff00ffULL) | _pdep_u64(h1 & 0x7777, 0x0f000f000f000f00ULL);
++#define GGML_IQ1_M_ROW(p) _mm_loadl_epi64((const __m128i *)(iq1s_grid + (uint16_t)(p)))
++    // masked broadcast loads do not use the shuffle port
++    __m512i g = _mm512_castsi128_si512(GGML_IQ1_M_ROW(p0));
++    g = _mm512_mask_broadcastq_epi64(g, 0x02, GGML_IQ1_M_ROW(p0 >> 16));
++    g = _mm512_mask_broadcastq_epi64(g, 0x04, GGML_IQ1_M_ROW(p0 >> 32));
++    g = _mm512_mask_broadcastq_epi64(g, 0x08, GGML_IQ1_M_ROW(p0 >> 48));
++    g = _mm512_mask_broadcastq_epi64(g, 0x10, GGML_IQ1_M_ROW(p1));
++    g = _mm512_mask_broadcastq_epi64(g, 0x20, GGML_IQ1_M_ROW(p1 >> 16));
++    g = _mm512_mask_broadcastq_epi64(g, 0x40, GGML_IQ1_M_ROW(p1 >> 32));
++    g = _mm512_mask_broadcastq_epi64(g, 0x80, GGML_IQ1_M_ROW(p1 >> 48));
++#undef GGML_IQ1_M_ROW
++    return g;
++}
++#endif
++
++// one row per 64 weights, one scale per 16 weights: byte = index into [2*s+1 (0..15), 4*s+2 (16..31)]
++#define GGML_IQ1_M_R16(v) v, v, v, v, v, v, v, v, v, v, v, v, v, v, v, v
++#define GGML_IQ1_M_L16(v) v, v + 16, v, v, v, v, v, v, v, v, v, v, v, v, v, v
++static const uint8_t ggml_iq1_m_sc[4][64] = {
++    { GGML_IQ1_M_R16( 0), GGML_IQ1_M_R16( 1), GGML_IQ1_M_R16( 2), GGML_IQ1_M_R16( 3) },
++    { GGML_IQ1_M_R16( 4), GGML_IQ1_M_R16( 5), GGML_IQ1_M_R16( 6), GGML_IQ1_M_R16( 7) },
++    { GGML_IQ1_M_R16( 8), GGML_IQ1_M_R16( 9), GGML_IQ1_M_R16(10), GGML_IQ1_M_R16(11) },
++    { GGML_IQ1_M_R16(12), GGML_IQ1_M_R16(13), GGML_IQ1_M_R16(14), GGML_IQ1_M_R16(15) },
++};
++// same, but byte 1 of every lane is the doubled scale: pshufb by g gives (2*s+1)*(g+1) for g in {-1, 0, 1}
++static const uint8_t ggml_iq1_m_lut[4][64] = {
++    { GGML_IQ1_M_L16( 0), GGML_IQ1_M_L16( 1), GGML_IQ1_M_L16( 2), GGML_IQ1_M_L16( 3) },
++    { GGML_IQ1_M_L16( 4), GGML_IQ1_M_L16( 5), GGML_IQ1_M_L16( 6), GGML_IQ1_M_L16( 7) },
++    { GGML_IQ1_M_L16( 8), GGML_IQ1_M_L16( 9), GGML_IQ1_M_L16(10), GGML_IQ1_M_L16(11) },
++    { GGML_IQ1_M_L16(12), GGML_IQ1_M_L16(13), GGML_IQ1_M_L16(14), GGML_IQ1_M_L16(15) },
++};
++#undef GGML_IQ1_M_R16
++#undef GGML_IQ1_M_L16
++#endif
++
+ void ggml_vec_dot_iq1_m_q8_K(int n, float * GGML_RESTRICT s, size_t bs, const void * GGML_RESTRICT vx, size_t bx, const void * GGML_RESTRICT vy, size_t by, int nrc) {
+     assert(n % QK_K == 0);
+     assert(nrc == 1);
+@@ -3854,7 +3911,102 @@ void ggml_vec_dot_iq1_m_q8_K(int n, float * GGML_RESTRICT s, size_t bs, const vo
+ 
+     iq1m_scale_t scale;
+ 
+-#if defined __AVX2__
++#if defined(GGML_X86_IQ1_M_AVX512)
++
++    // u8 x s8 dpbusd with u = scale*(g+1), so sum(scale*g*q8) = sum1 - sums and sum(scale*delta*q8) = sums - 2*sumn.
++    // Same integers per float lane as the AVX2 version, so the result is bit-identical.
++    static const uint8_t k_sgn_idx[64] = { // qh byte of every weight dword (2 dwords per nibble)
++        0, 0, 0, 0,  1, 1, 1, 1,  2, 2, 2, 2,  3, 3, 3, 3,  4, 4, 4, 4,  5, 5, 5, 5,  6, 6, 6, 6,  7, 7, 7, 7,
++        8, 8, 8, 8,  9, 9, 9, 9, 10,10,10,10, 11,11,11,11, 12,12,12,12, 13,13,13,13, 14,14,14,14, 15,15,15,15,
++    };
++    const __m512i sgn_idx = _mm512_loadu_si512((const void *)k_sgn_idx);
++    const __m512i sgn_bit = _mm512_set1_epi32((int)0x80800808);
++#if defined(GGML_X86_IQ1_M_GATHER)
++    // qword j <- qs[2j], qs[2j+1], qh[j], then two dwords qs | (qh nibble << 8)
++    static const uint8_t k_idx[2][64] = {
++        {  0,  1, 32, 0, 0, 0, 0, 0,  2,  3, 33, 0, 0, 0, 0, 0,  4,  5, 34, 0, 0, 0, 0, 0,  6,  7, 35, 0, 0, 0, 0, 0,
++           8,  9, 36, 0, 0, 0, 0, 0, 10, 11, 37, 0, 0, 0, 0, 0, 12, 13, 38, 0, 0, 0, 0, 0, 14, 15, 39, 0, 0, 0, 0, 0 },
++        { 16, 17, 40, 0, 0, 0, 0, 0, 18, 19, 41, 0, 0, 0, 0, 0, 20, 21, 42, 0, 0, 0, 0, 0, 22, 23, 43, 0, 0, 0, 0, 0,
++          24, 25, 44, 0, 0, 0, 0, 0, 26, 27, 45, 0, 0, 0, 0, 0, 28, 29, 46, 0, 0, 0, 0, 0, 30, 31, 47, 0, 0, 0, 0, 0 },
++    };
++    const __m512i idx0   = _mm512_loadu_si512((const void *)k_idx[0]);
++    const __m512i idx1   = _mm512_loadu_si512((const void *)k_idx[1]);
++    const __m512i ifield = _mm512_set1_epi64(0x0000140800001000LL); // bit offsets 0, 16 | 8, 20
++    const __m512i m7ff   = _mm512_set1_epi32(0x7ff);
++#endif
++    const __m512i sc0  = _mm512_loadu_si512((const void *)ggml_iq1_m_sc[0]);
++    const __m512i sc1  = _mm512_loadu_si512((const void *)ggml_iq1_m_sc[1]);
++    const __m512i sc2  = _mm512_loadu_si512((const void *)ggml_iq1_m_sc[2]);
++    const __m512i sc3  = _mm512_loadu_si512((const void *)ggml_iq1_m_sc[3]);
++    const __m512i lut0 = _mm512_loadu_si512((const void *)ggml_iq1_m_lut[0]);
++    const __m512i lut1 = _mm512_loadu_si512((const void *)ggml_iq1_m_lut[1]);
++    const __m512i lut2 = _mm512_loadu_si512((const void *)ggml_iq1_m_lut[2]);
++    const __m512i lut3 = _mm512_loadu_si512((const void *)ggml_iq1_m_lut[3]);
++    // 16 3-bit scales, 4 per uint16: bit offsets minus 1 (mod 64) put 2*s in bits 1..3
++    const __m128i sfield = _mm_set_epi64x(0x3835322f2825221fLL, 0x1815120f0805023fLL);
++    const __m128i m0e = _mm_set1_epi8(0x0e);
++    const __m128i m01 = _mm_set1_epi8(0x01);
++
++    __m256 accum1 = _mm256_setzero_ps();
++    __m256 accum2 = _mm256_setzero_ps();
++    for (int i = 0; i < nb; ++i) {
++        const int8_t * GGML_RESTRICT q8 = y[i].qs;
++
++        uint64_t sc64;
++        memcpy(&sc64, x[i].scales, 8);
++        scale.u16 = (uint16_t)_pext_u64(sc64, 0xf000f000f000f000ULL);
++        const __m128i ls = _mm_ternarylogic_epi64(_mm_multishift_epi64_epi8(sfield, _mm_set1_epi64x((int64_t)sc64)), m0e, m01, 0xea);
++        const __m512i sc = _mm512_castsi256_si512(_mm256_inserti128_si256(_mm256_castsi128_si256(ls), _mm_add_epi8(ls, ls), 1));
++
++        const __m128i qh = _mm_loadu_si128((const __m128i *)x[i].qh);
++        const __mmask64 neg = _mm512_test_epi8_mask(_mm512_permutexvar_epi8(sgn_idx, _mm512_castsi128_si512(qh)), sgn_bit);
++
++#if defined(GGML_X86_IQ1_M_GATHER)
++        const __m512i xi = _mm512_inserti32x4(_mm512_castsi256_si512(_mm256_loadu_si256((const __m256i *)x[i].qs)), qh, 2);
++        const __m512i i0 = _mm512_and_si512(_mm512_multishift_epi64_epi8(ifield, _mm512_permutexvar_epi8(idx0, xi)), m7ff);
++        const __m512i i1 = _mm512_and_si512(_mm512_multishift_epi64_epi8(ifield, _mm512_permutexvar_epi8(idx1, xi)), m7ff);
++        const __m512i g0 = ggml_iq1_m_grid(_mm512_castsi512_si256(i0));
++        const __m512i g1 = ggml_iq1_m_grid(_mm512_extracti64x4_epi64(i0, 1));
++        const __m512i g2 = ggml_iq1_m_grid(_mm512_castsi512_si256(i1));
++        const __m512i g3 = ggml_iq1_m_grid(_mm512_extracti64x4_epi64(i1, 1));
++#else
++        const __m512i g0 = ggml_iq1_m_grid(x[i].qs +  0, x[i].qh +  0);
++        const __m512i g1 = ggml_iq1_m_grid(x[i].qs +  8, x[i].qh +  4);
++        const __m512i g2 = ggml_iq1_m_grid(x[i].qs + 16, x[i].qh +  8);
++        const __m512i g3 = ggml_iq1_m_grid(x[i].qs + 24, x[i].qh + 12);
++#endif
++
++        __m512i sum1 = _mm512_setzero_si512();
++        __m512i sums = _mm512_setzero_si512();
++        __m512i sumn = _mm512_setzero_si512();
++
++#define GGML_IQ1_M_STEP(k) \
++        do { \
++            const __m512i q8k = _mm512_loadu_si512((const void *)(q8 + 64*(k))); \
++            const __m512i lsk = _mm512_permutexvar_epi8(sc##k, sc); \
++            sum1 = _mm512_dpbusd_epi32(sum1, _mm512_shuffle_epi8(_mm512_permutexvar_epi8(lut##k, sc), g##k), q8k); \
++            sums = _mm512_dpbusd_epi32(sums, lsk, q8k); \
++            sumn = _mm512_mask_dpbusd_epi32(sumn, (__mmask16)_kshiftri_mask64(neg, 16*(k)), lsk, q8k); \
++        } while (0)
++
++        GGML_IQ1_M_STEP(0);
++        GGML_IQ1_M_STEP(1);
++        GGML_IQ1_M_STEP(2);
++        GGML_IQ1_M_STEP(3);
++#undef GGML_IQ1_M_STEP
++
++        const __m256i sumi1 = ggml_iq1_m_fold(_mm512_sub_epi32(sum1, sums));
++        const __m256i sumi2 = ggml_iq1_m_fold(_mm512_sub_epi32(sums, _mm512_add_epi32(sumn, sumn)));
++
++        const __m256 d = _mm256_set1_ps(y[i].d * GGML_CPU_FP16_TO_FP32(scale.f16));
++
++        accum1 = _mm256_fmadd_ps(d, _mm256_cvtepi32_ps(sumi1), accum1);
++        accum2 = _mm256_fmadd_ps(d, _mm256_cvtepi32_ps(sumi2), accum2);
++    }
++
++    *s = hsum_float_8(accum1) + IQ1M_DELTA * hsum_float_8(accum2);
++
++#elif defined __AVX2__
+ 
+     const __m256i mask = _mm256_set1_epi16(0x7);
+     const __m256i mone = _mm256_set1_epi16(1);
+diff --git a/tests/test-quantize-fns.cpp b/tests/test-quantize-fns.cpp
+index f028acba7..b40f82f2e 100644
+--- a/tests/test-quantize-fns.cpp
++++ b/tests/test-quantize-fns.cpp
+@@ -31,6 +31,7 @@ constexpr float MAX_DOT_PRODUCT_ERROR_LOWBIT = 0.04f;
+ constexpr float MAX_DOT_PRODUCT_ERROR_FP4 = 0.03f;
+ constexpr float MAX_DOT_PRODUCT_ERROR_BINARY = 0.40f;
+ constexpr float MAX_DOT_PRODUCT_ERROR_TERNARY = 0.15f;
++constexpr float MAX_DOT_PRODUCT_ERROR_DEQUANTIZED = 1e-5f;
+ 
+ static const char* RESULT_STR[] = {"ok", "FAILED"};
+ 
+@@ -499,6 +500,57 @@ static int test_quantize_imatrix_degenerate(bool verbose) {
+     return num_failed;
+ }
+ 
++// Types without from_float (they need an imatrix) are skipped by test_vec_dot_q.
++// The dot product must match the one of the dequantized rows.
++static int test_vec_dot_imatrix(bool verbose) {
++    const int64_t n = 4096;
++    std::vector<float> x(n), y(n), xq(n), yq(n);
++    const std::vector<float> imatrix(n, 1.0f);
++    int num_failed = 0;
++
++    printf("Testing vec_dot of imatrix types:\n");
++    for (ggml_type type : {GGML_TYPE_IQ1_S, GGML_TYPE_IQ1_M, GGML_TYPE_IQ2_XXS, GGML_TYPE_IQ2_XS}) {
++        printf("  - %s\n", ggml_type_name(type));
++
++        const auto * qfns_cpu = ggml_get_type_traits_cpu(type);
++        const ggml_type vtype = qfns_cpu->vec_dot_type;
++        GGML_ASSERT(vtype == GGML_TYPE_Q8_K);
++        const size_t vsize = ggml_type_size(vtype);
++        const int64_t nblk = ggml_blck_size(vtype);
++        std::vector<uint8_t> qx(ggml_row_size(type, n));
++        std::vector<uint8_t> qy(ggml_row_size(vtype, n));
++
++        float max_error = 0.0f;
++        for (int k = 0; k < 8; k++) {
++            generate_data(k, n, x.data());
++            generate_data(2.5f*k + 1, n, y.data());
++            ggml_quantize_chunk(type, x.data(), qx.data(), 0, 1, n, imatrix.data());
++            ggml_get_type_traits_cpu(vtype)->from_float(y.data(), qy.data(), n);
++            ggml_get_type_traits(type)->to_float(qx.data(), xq.data(), n);
++            // q8_K has no to_float: a block is one float scale followed by the int8 values
++            for (int64_t i = 0; i < n; i++) {
++                const uint8_t * block = qy.data() + (i / nblk) * vsize;
++                float d;
++                memcpy(&d, block, sizeof(d));
++                yq[i] = d * (int8_t) block[sizeof(d) + i % nblk];
++            }
++
++            float result = INFINITY;
++            qfns_cpu->vec_dot(n, &result, 0, qx.data(), 0, qy.data(), 0, 1);
++            const float error = std::fabs(result - dot_product(xq.data(), yq.data(), n)) / n;
++            max_error = std::isfinite(error) ? std::max(max_error, error) : INFINITY;
++        }
++
++        const bool failed = !(max_error < MAX_DOT_PRODUCT_ERROR_DEQUANTIZED);
++        num_failed += failed;
++        if (failed || verbose) {
++            printf("%5s dot product error:              %s (%g)\n", ggml_type_name(type), RESULT_STR[failed], max_error);
++        }
++    }
++
++    return num_failed;
++}
++
+ // Weights that are already ternary with one scale per 128 elements must survive a
+ // PTQ1_0 round trip exactly. The scales are exact in fp16, so any difference is a codec bug.
+ static int test_ptq1_0_roundtrip(bool verbose) {
+@@ -584,6 +636,7 @@ int main(int argc, char * argv[]) {
+     num_failed += test_vec_dot_q(verbose);
+     num_failed += test_vec_dot_q8_0_nrc2_cancel(verbose);
+     num_failed += test_quantize_imatrix_degenerate(verbose);
++    num_failed += test_vec_dot_imatrix(verbose);
+     num_failed += test_ptq1_0_roundtrip(verbose);
+ 
+     if (num_failed || verbose) {

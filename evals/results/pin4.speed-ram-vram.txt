@@ -1,0 +1,13 @@
+Ergo lower-RAM layout (pin4: routed experts of layers 1-12 on the card, --moe-cache-mib 8384, --moe-cache-cpu-share 0.7, -c 32768),
+llama.cpp 29bf7a1b, one RTX PRO 6000 Blackwell Max-Q (96 GB) + 16-core Xeon w5-3525, 256 GB DDR5. Reasoning off, temperature 0.
+
+decode, token-weighted over the eval runs: 12.7 tok/s (GSM8K part 12.4)          source: gate server log (llama-server eval timings)
+expert-cache command, same measure:        16.4 tok/s (GSM8K part 16.0)          source: published cache07p8 run (8k context, earlier build)
+short chats (8 tasks, second pass, 32k window, short prompts):
+  speed prompts 15.4 / 13.1 / 15.2, prose 15.5, small fix 13.0 tok/s
+  copy and edit tasks: exact edit 11.3, code edit 11.3, quote 12.7 tok/s       source: speed row JSON (timings per task)
+host RAM, measured peak: 204800 MiB = 200.0 GiB working set                    source: lease log during perplexity (memory.stat, 1 s samples)
+host RAM during the GSM8K/MMLU gate: 204188 MiB = 199.4 GiB working set       source: lease log during the gate
+VRAM: 84.9 GiB while serving (86956 MiB incl. CUDA context), 83.1 GiB peak in perplexity (85056 MiB)   source: nvidia-smi
+
+first command (layers 1-15 on card): routed experts kept in RAM = layers 16-63 ffn_up_exps + ffn_down_exps, summed from GGUF tensor sizes = 183.6 GiB (197 GB) before KV, attention and runtime overhead; the card rounds this to "≈184 GiB of experts in RAM plus overhead". pin4 by the same sum = 195.1 GiB, measured peak 200.0 GiB. (QA 2026-12-28)
