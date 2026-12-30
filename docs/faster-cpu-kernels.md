@@ -15,7 +15,7 @@ On one card, most of Ergo's routed experts sit in RAM and many are computed on t
 | patch | covers | status |
 |---|---|---|
 | [ggml-org/llama.cpp #33331](https://github.com/ggml-org/llama.cpp/pull/33331) by [@r4c00nmumbling](https://github.com/r4c00nmumbling) | IQ2 and IQ3 types | open pull request |
-| [`patches/llama.cpp-iq1_m-avx512.patch`](../patches/llama.cpp-iq1_m-avx512.patch) | IQ1_M | not submitted yet |
+| [`patches/llama.cpp-iq1_m-avx512.patch`](../patches/llama.cpp-iq1_m-avx512.patch) | IQ1_M | pending upstream: no pull request yet |
 
 The weights and the output stay the same: both kernels gave bit-identical results to stock in tests on the values llama.cpp produces, and the replies on all 8 test tasks had the same token ids.
 
@@ -34,7 +34,9 @@ One RTX PRO 6000 Blackwell Max-Q + 16-core Xeon w5-3525 (DDR5), with the README'
 | ordinary fix | 13.06 | 13.38 | 13.93 | +6.7% |
 | prose | 15.55 | 15.91 | 16.45 | +5.8% |
 
-The machine was shared, so runs disturbed by other programs were left out where a clean one existed. (*) = no clean run; measured with about one core of outside load. Other CPUs and the README's other commands have not been measured. The more experts sit on the card, the less there is to gain.
+The machine was shared, so runs disturbed by other programs were left out where a clean one existed. (*) = no clean run; measured with about one core of outside load. Other CPUs have not been measured, and of the README's other commands only the recommended one has (next paragraph). The more experts sit on the card, the less there is to gain.
+
+**With the README's recommended command** (`LLAMA_MOE_CACHE_IN_GRAPH=0`, `--moe-cache-mib 16000`, card otherwise empty), measured 2026-12-30, both patches run at 16.7 tok/s: 5.6% faster than the same command on stock (15.9), and about 24% faster than the lower-RAM command on stock (13.5). These are geometric means over the same 8 tasks, second run of each prompt. The replies had the same token ids as the recommended command on stock in both runs of every prompt. The eval gate was run on stock, not on this build.
 
 ## Does the CPU support it?
 

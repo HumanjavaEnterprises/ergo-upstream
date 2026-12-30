@@ -1,0 +1,21 @@
+Ergo recommended one-card command (routed experts of layers 1-12 on the card, LLAMA_MOE_CACHE_IN_GRAPH=0, --moe-cache-mib 16000, --moe-cache-cpu-share 0.7, -c 32768),
+llama.cpp 29bf7a1b, one RTX PRO 6000 Blackwell Max-Q (96 GB), PCIe Gen4 link, 16-core Xeon w5-3525, 256 GB DDR5. Reasoning off, temperature 0. 2026-12-30, one session, one card.
+Tasks: speed prompt 1, 2, 3, exact edit, code edit, quote, ordinary fix, prose. (*) = another program used 0.6 core or more during that run.
+
+tok/s, second run     s1     s2     s3     exact  code   quote  fix    prose   geo-mean
+pin4, cache 8384      15.43  13.06  15.25  11.55* 11.33* 12.41* 12.58* 15.49*  13.29   opening row, disturbed from exact edit on
+hostcache16           17.74  15.46  18.13  13.90* 13.47  15.15  15.41  18.36   15.85
+hostcache16, repeat   17.74  15.50  18.12  13.90  13.47* 15.17  15.39  18.44   15.87
+custom kernels        18.60  16.38  18.97  14.81  14.36  16.02  16.27  19.25   16.74
+custom, repeat        18.62  16.37  18.95  14.81  14.36  16.05  16.29  19.28   16.75
+pin4, closing row     15.44  13.07  15.29  11.86  11.53  12.87  13.07  15.60   13.51
+
+tok/s, first run      s1     s2     s3     exact  code   quote  fix    prose   geo-mean
+pin4, closing row     14.79  12.53* 14.69  11.70  11.48  12.75  12.16  14.64   13.03
+hostcache16           17.49  14.48  16.77  13.68* 13.45  14.90  13.87  17.26   15.16
+hostcache16, repeat   17.48  14.47  16.77  13.66  13.42  14.94  13.87  17.23   15.15
+custom kernels        18.35  15.37  17.66  14.57  14.34  15.82  14.77  18.09   16.05
+custom, repeat        18.38  15.38  17.66  14.58  14.34  15.82  14.81  18.08   16.06
+
+decode, token-weighted over the GSM8K and MMLU runs: 16.6 tok/s (26,999 tokens; GSM8K part 16.3)
+VRAM 94581 MiB in use; host RAM 204195 MiB = 199.4 GiB working set during the evals

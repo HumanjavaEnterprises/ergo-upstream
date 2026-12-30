@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # gate.sh TAG MODEL.gguf: perplexity + GSM8K 250 + MMLU 500 + refusal spot check (20), on one 96 GB card.
-# Run under a lease:  gpuhost run --vram 90000 --ram 215000 -- evals/gate.sh base /path/Ergo-...-00001-of-0000N.gguf
+# Run on one 96 GB card with 215 GB of host RAM available:  evals/gate.sh base /path/Ergo-...-00001-of-0000N.gguf
 # PLACE=static (default): experts of layers 1-15 pinned on the card, the rest in RAM.
 # PLACE=hybrid: experts of layers 1-PIN pinned, the rest in RAM with an LRU cache on the card (--moe-cache-mib).
 # PLACE=twocard: two 96 GB cards: experts of layers 1-15 on CUDA0, 16-30 on CUDA1, the rest in RAM, plus the cache
-#   (CACHE default 16000). Lease with --cards 2.
+#   (CACHE default 16000). Needs both cards visible.
 # PLACE=cache: every routed expert in RAM + cache (needs ~250 GB of RAM: too tight on a 256 GB box).
 # PLACE=pins: experts of the layers in PINS (such as 1-8,33-40) stay on the card that runs them, the rest in RAM, plus the
-#   cache. Two cards: TS=1,1 and a lease with --cards 2.
+#   cache. Two cards: TS=1,1, both cards visible.
 # CACHE_RAM: llama-server prompt-cache MiB in host RAM (default 0: its 8 GiB default overflows a 256 GB box here).
 # EXTRA_ARGS: extra llama.cpp flags for every run, e.g. EXTRA_ARGS='--moe-cache-cpu-share 0.7'.
 set -u

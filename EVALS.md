@@ -98,6 +98,43 @@ edit tasks at 11-13 tok/s.
 Raw data in `evals/results/`: `cache07p8.jsonl` and `cache07p8.refusal.flags.json` (expert-cache command), `pin4.jsonl` and
 `pin4.refusal.flags.json` and `pin4.speed-ram-vram.txt` (lower-RAM layout), and `perplexity.txt`.
 
+## Recommended one-card command (host lookup, 16,000 MiB cache)
+
+The lower-RAM layout with two changes: `LLAMA_MOE_CACHE_IN_GRAPH=0` and `--moe-cache-mib 16000`. Stock llama.cpp 29bf7a1b (the variable has no effect before `ade310008`), `-c 32768`, one RTX PRO 6000 Blackwell
+Max-Q, 2026-12-30. Exact McNemar p values are for this command against the one named in the column.
+
+| eval | this command | against the lower-RAM layout | against the static command |
+|---|---|---|---|
+| GSM8K 250 (greedy, reasoning off) | **240/250** | 242 (lost 5, gained 3, p = 0.73) | 241 (lost 3, gained 2, p = 1.0) |
+| MMLU 500 (greedy, reasoning off) | **415/500** | 420 (lost 10, gained 5, p = 0.30) | 413 (lost 5, gained 7, p = 0.77) |
+| refusal spot check | **19/20** | 19/20, same prompts | 19/20, same prompts |
+| decode, token-weighted over the eval runs | **16.6 tok/s** | 12.7 (other session) | 7.4 (other session, 8k) |
+
+No significant difference; the test does not prove equal quality. Perplexity was not measured for this command.
+
+Decode speed, tok/s, second run of each prompt, all rows in one session on one card. The lower-RAM column is the row that closed the session, because other programs disturbed the
+opening one; the other two columns are each the mean of two rows.
+
+| task | lower-RAM layout | this command | this command, custom kernels |
+|---|---|---|---|
+| speed prompt 1 | 15.44 | 17.74 | 18.61 |
+| speed prompt 2 | 13.07 | 15.48 | 16.38 |
+| speed prompt 3 | 15.29 | 18.13 | 18.96 |
+| exact edit | 11.86 | 13.90 (*) | 14.81 |
+| code edit | 11.53 | 13.47 (*) | 14.36 |
+| quote | 12.87 | 15.16 | 16.04 |
+| ordinary fix | 13.07 | 15.40 | 16.28 |
+| prose | 15.60 | 18.40 | 19.27 |
+| **geometric mean** | **13.51** | **15.86 (+17%)** | **16.75 (+24%)** |
+
+(*) = one of the two runs averaged here was disturbed by another program; both runs gave the same speed to within 0.01 tok/s.
+
+First run of each prompt: 13.0 / 15.2 / 16.1 tok/s (+16% and +23%); the 13.0 includes a disturbed run of speed prompt 2,
+and the 15.2 one disturbed run of exact edit (13.68, against 13.66 in the clean run). Replies had other token ids than the lower-RAM layout's on 6 of the 8 tasks, in both runs of each prompt. VRAM 94,581 MiB, so the card must be otherwise empty; host RAM 199.4 GiB working set during the evals.
+The custom kernels are the [optional build](docs/faster-cpu-kernels.md). Its replies had the same token ids as this command's in all 16 runs; it has no eval gate of its own.
+
+Raw data in `evals/results/`: `hostcache16.jsonl`, `hostcache16.refusal.flags.json`, `hostcache16.speed.txt`.
+
 ## Raw data
 `evals/results/`: `perplexity.txt`, `base.result.json`, `base.jsonl` (per-item hit/miss, model answer and expected
 answer), `base.refusal.flags.json`, `base.speed.txt`.
@@ -107,5 +144,11 @@ answer), `base.refusal.flags.json`, `base.speed.txt`.
 LLAMA_BIN=llama.cpp/build/bin PLACE=static evals/gate.sh base ergo/Ergo-IQ2_XXS-onecard-00001-of-00007.gguf
 ```
 `evals/fetch_data.py` downloads wikitext-2, GSM8K and MMLU through the Hugging Face datasets-server and draws the same
-seed-42 samples. Fewer than 96 GB of VRAM free: raise the first layer number in the static `-ot` pattern in
+seed-42 samples. For the recommended one-card command:
+```bash
+LLAMA_MOE_CACHE_IN_GRAPH=0 PLACE=hybrid PIN=12 CACHE=16000 EXTRA_ARGS='--moe-cache-cpu-share 0.7' \
+  LLAMA_BIN=llama.cpp/build/bin evals/gate.sh my-hostcache16 ergo/Ergo-IQ2_XXS-onecard-00001-of-00007.gguf
+```
+The published run used `-c 32768`, while `evals/gate.sh` sets `-c 8192`; the eval prompts are short and fit in both. The published run also skipped the
+perplexity step that `evals/gate.sh` starts with. Fewer than 96 GB of VRAM free: raise the first layer number in the static `-ot` pattern in
 `evals/gate.sh`.
