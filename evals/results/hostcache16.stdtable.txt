@@ -1,0 +1,37 @@
+pp = read N tokens, tg128 = write 128 tokens at that depth; clean = without repeats disturbed by other programs (~ marks a figure that includes one).
+
+**recommended command** (LLAMA_MOE_CACHE_IN_GRAPH=0, --moe-cache-mib 16000, -c 40960, 2026-12-31): NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition, 300.00 W, 4, 4, 595.99.02, 95399 MiB; build b1157-29bf7a1b2; context 40960
+| test | cold tok/s, all | cold, clean | warm tok/s, all | warm, clean |
+|---|---|---|---|---|
+| pp512 | 83.34 ± 4.12 (n=5) | 83.34 ± 4.12 (n=5) | 83.81 ± 4.04 (n=5) | 83.81 ± 4.04 (n=5) |
+| pp2048 | 232.33 ± 5.33 (n=5) | 232.33 ± 5.33 (n=5) | 233.20 ± 5.08 (n=5) | 233.20 ± 5.08 (n=5) |
+| pp8192 | 238.23 ± 6.84 (n=5) | 238.23 ± 6.84 (n=5) | 238.51 ± 6.92 (n=5) | 238.51 ± 6.92 (n=5) |
+| pp4096 (with generation) | 235.72 ± 6.60 (n=5) | 235.72 ± 6.60 (n=5) | 236.17 ± 6.54 (n=5) | 236.17 ± 6.54 (n=5) |
+| pp16384 (with generation) | 242.50 ± 3.05 (n=5) | 242.50 ± 3.05 (n=5) | 243.37 ± 3.03 (n=5) ~ | 243.46 ± 3.49 (n=4) |
+| pp32768 (with generation) | 242.51 ± 2.40 (n=5) | 242.51 ± 2.40 (n=5) | 242.77 ± 2.60 (n=5) ~ | 242.68 ± 3.00 (n=4) |
+| tg128 @ depth 0 | 17.46 ± 1.06 (n=5) | 17.46 ± 1.06 (n=5) | 18.60 ± 1.26 (n=5) | 18.60 ± 1.26 (n=5) |
+| tg128 @ depth 4096 | 16.30 ± 1.01 (n=5) | 16.30 ± 1.01 (n=5) | 16.95 ± 0.69 (n=5) | 16.95 ± 0.69 (n=5) |
+| tg128 @ depth 16384 | 16.35 ± 0.51 (n=5) | 16.35 ± 0.51 (n=5) | 17.41 ± 0.54 (n=5) ~ | 17.56 ± 0.50 (n=4) |
+| tg128 @ depth 32768 | 15.93 ± 0.51 (n=5) | 15.93 ± 0.51 (n=5) | 16.96 ± 0.37 (n=5) ~ | 16.93 ± 0.42 (n=4) |
+
+First request after the load, empty expert cache (n=1): prompt 512 tokens at 78.7 tok/s, then 14.06 tok/s ~
+
+The text ran out: some cold repeats reuse text from much earlier in the run.
+
+**smaller-cache command** (--moe-cache-mib 8384, -c 40960, 2026-12-30): NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition, 300.00 W, 4, 4, 595.99.02, 87761 MiB; build b1157-29bf7a1b2; context 40960
+| test | cold tok/s, all | cold, clean | warm tok/s, all | warm, clean |
+|---|---|---|---|---|
+| pp512 | 79.46 ± 3.64 (n=5) | 79.46 ± 3.64 (n=5) | 79.83 ± 3.59 (n=5) | 79.83 ± 3.59 (n=5) |
+| pp2048 | 224.25 ± 4.43 (n=5) | 224.25 ± 4.43 (n=5) | 224.81 ± 4.37 (n=5) | 224.81 ± 4.37 (n=5) |
+| pp8192 | 230.87 ± 6.57 (n=5) ~ | 231.78 ± 7.21 (n=4) | 231.19 ± 6.43 (n=5) ~ | 231.98 ± 7.13 (n=4) |
+| pp4096 (with generation) | 228.57 ± 6.03 (n=5) | 228.57 ± 6.03 (n=5) | 229.00 ± 5.58 (n=5) ~ | 228.18 ± 6.08 (n=4) |
+| pp16384 (with generation) | 235.45 ± 2.75 (n=5) | 235.45 ± 2.75 (n=5) | 236.09 ± 2.64 (n=5) | 236.09 ± 2.64 (n=5) |
+| pp32768 (with generation) | 235.43 ± 2.30 (n=5) ~ | 235.36 ± 2.65 (n=4) | 235.63 ± 2.40 (n=5) | 235.63 ± 2.40 (n=5) |
+| tg128 @ depth 0 | 14.74 ± 0.33 (n=5) | 14.74 ± 0.33 (n=5) | 15.44 ± 0.43 (n=5) | 15.44 ± 0.43 (n=5) |
+| tg128 @ depth 4096 | 14.19 ± 0.76 (n=5) | 14.19 ± 0.76 (n=5) | 14.76 ± 0.58 (n=5) ~ | 14.68 ± 0.63 (n=4) |
+| tg128 @ depth 16384 | 14.14 ± 0.39 (n=5) | 14.14 ± 0.39 (n=5) | 14.97 ± 0.41 (n=5) | 14.97 ± 0.41 (n=5) |
+| tg128 @ depth 32768 | 13.83 ± 0.25 (n=5) ~ | 13.82 ± 0.29 (n=4) | 14.49 ± 0.21 (n=5) | 14.49 ± 0.21 (n=5) |
+
+First request after the load, empty expert cache (n=1): prompt 512 tokens at 77.5 tok/s, then 14.03 tok/s
+
+The text ran out: some cold repeats reuse text from much earlier in the run.

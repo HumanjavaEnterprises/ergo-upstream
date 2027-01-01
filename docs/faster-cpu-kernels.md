@@ -21,7 +21,7 @@ The weights and the output stay the same: both kernels gave bit-identical result
 
 ## What it gains
 
-One RTX PRO 6000 Blackwell Max-Q + 16-core Xeon w5-3525 (DDR5), with the README's lower-RAM command (routed experts of layers 1-12 on the card, `--moe-cache-mib 8384`), decode speed on the second run of each prompt:
+One RTX PRO 6000 Blackwell Max-Q + 16-core Xeon w5-3525 (DDR5), with the README's smaller-cache command (routed experts of layers 1-12 on the card, `--moe-cache-mib 8384`), decode speed on the second run of each prompt:
 
 | task | stock tok/s | with #33331 | with both | gain of both |
 |---|---|---|---|---|
@@ -36,7 +36,7 @@ One RTX PRO 6000 Blackwell Max-Q + 16-core Xeon w5-3525 (DDR5), with the README'
 
 The machine was shared, so runs disturbed by other programs were left out where a clean one existed. (*) = no clean run; measured with about one core of outside load. Other CPUs have not been measured, and of the README's other commands only the recommended one has (next paragraph). The more experts sit on the card, the less there is to gain.
 
-**With the README's recommended command** (`LLAMA_MOE_CACHE_IN_GRAPH=0`, `--moe-cache-mib 16000`, card otherwise empty), measured 2026-12-30, both patches run at 16.7 tok/s: 5.6% faster than the same command on stock (15.9), and about 24% faster than the lower-RAM command on stock (13.5). These are geometric means over the same 8 tasks, second run of each prompt. The replies had the same token ids as the recommended command on stock in both runs of every prompt. The eval gate was run on stock, not on this build.
+**With the README's recommended command** (`LLAMA_MOE_CACHE_IN_GRAPH=0`, `--moe-cache-mib 16000`, card otherwise empty), measured 2026-12-30, both patches run at 16.7 tok/s: 5.6% faster than the same command on stock (15.9), and about 24% faster than the smaller-cache command on stock (13.5). These are geometric means over the same 8 tasks, second run of each prompt. The replies had the same token ids as the recommended command on stock in both runs of every prompt. The eval gate was run on stock, not on this build.
 
 ## Does the CPU support it?
 

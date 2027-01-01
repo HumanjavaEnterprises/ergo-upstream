@@ -57,23 +57,24 @@ LLAMA_MOE_CACHE_IN_GRAPH=0 llama-server -m Ergo-IQ2_XXS-onecard-00001-of-00007.g
   --cache-ram 0 --chat-template-kwargs '{"enable_thinking":false}'
 ```
 **The card must be otherwise empty:** this uses 94,581 MiB (≈92.4 GiB) of VRAM. If the card also drives a display or runs other programs, use the
-smaller cache of 8,384 MiB in the lower-RAM option below. The command needs about 200 GiB of RAM for the model, plus room for the system. Measured on llama.cpp `29bf7a1b`;
+smaller cache of 8,384 MiB in the smaller-cache option below. The command needs about 200 GiB of RAM for the model, plus room for the system. Measured on llama.cpp `29bf7a1b`;
 `LLAMA_MOE_CACHE_IN_GRAPH` has no effect on builds before `ade310008` ([#33963](https://github.com/ggml-org/llama.cpp/pull/33963), 2026-12-10).
 
-Measured 2026-12-30 against that lower-RAM command, back to back on the same machine: **15.9 tok/s against 13.5, about 17% faster** (geometric mean
+Measured 2026-12-30 against that smaller-cache command, back to back on the same machine: **15.9 tok/s against 13.5, about 17% faster** (geometric mean
 of 8 tasks, second run of each prompt; 15.2 against 13.0 on the first run). Every task gained between 14 and 19%. Chat and explanation prompts run at
-15-18 tok/s, longer copy and edit tasks at 13-15.
+15-18 tok/s, longer copy and edit tasks at 13-15. After 4k to 32k tokens of context it writes at about 16-18 tok/s, 15-17% faster than the
+smaller-cache command, and it reads long prompts at about 240 tok/s, 3% faster: [speed by prompt length](EVALS.md).
 Eval gate on this command, question by question:
 
-| eval | this command | lower-RAM command | static command (first above) |
+| eval | this command | smaller-cache command | static command (first above) |
 |---|---|---|---|
 | GSM8K 250 | 240 | 242 (p = 0.73) | 241 (p = 1.0) |
 | MMLU 500 | 415 | 420 (p = 0.30) | 413 (p = 0.77) |
 | refusal spot check | 19/20 | 19/20 | 19/20 |
 
-No difference is statistically significant (exact McNemar test against each command). Replies can differ in wording from the lower-RAM command's, as they did on 6 of the 8 speed tasks. Perplexity was not measured for this command. Details: [EVALS.md](EVALS.md).
+No difference is statistically significant (exact McNemar test against each command). Replies can differ in wording from the smaller-cache command's, as they did on 6 of the 8 speed tasks. Perplexity was not measured for this command. Details: [EVALS.md](EVALS.md).
 
-Optional: a [custom llama.cpp build](docs/faster-cpu-kernels.md) with AVX-512 CPU kernels runs the same command at 16.7 tok/s, about 24% faster than the lower-RAM command on stock
+Optional: a [custom llama.cpp build](docs/faster-cpu-kernels.md) with AVX-512 CPU kernels runs the same command at 16.7 tok/s, about 24% faster than the smaller-cache command on stock
 llama.cpp (about 5.6% faster than the command above). Its kernels gave bit-identical results to stock in tests, and its replies on all 8 tasks had the
 same token ids as the command above. The eval gate was run on stock llama.cpp, not on this build. It needs two patches: [#33331](https://github.com/ggml-org/llama.cpp/pull/33331), an open pull request, and the IQ1_M kernel, which is pending upstream (no pull request yet).
 
@@ -96,22 +97,22 @@ by default), which otherwise grows on top of that over many requests. On a card 
 `--moe-cache-mib`. Speed tuning is ongoing;
 results are in [EVALS.md](EVALS.md).
 
-**Lower-RAM option for the expert cache: one 96 GB card + about 200 GiB of RAM.** For a card that isn't empty: the recommended command
-with a smaller cache, 8,384 MiB, and the default lookup. Compared with the 24,000 MiB command above, it keeps four more layers of routed experts
-on the card (1-12) and needs less RAM:
+**Smaller cache (saves about 7,600 MiB of VRAM), for a card that is not empty: one 96 GB card + about 200 GiB of RAM.** The recommended command
+with a cache of 8,384 MiB and the default lookup. It needs the same RAM as the recommended command. Against the 24,000 MiB command above,
+it keeps four more layers of routed experts on the card (1-12) and needs less RAM:
 ```bash
 llama-server -m Ergo-IQ2_XXS-onecard-00001-of-00007.gguf \
   -c 32768 -np 1 -ngl 999 -t 16 -ub 2048 -fa on --jinja \
   -ot 'blk\.(1[3-9]|[2-5][0-9]|6[0-3])\.ffn_(up|down)_exps=CPU' --moe-cache-mib 8384 --moe-cache-cpu-share 0.7 -lm none \
   --cache-ram 0 --chat-template-kwargs '{"enable_thinking":false}'
 ```
-About 200 GiB for the model (measured peak 200.0 GiB) plus room for the system, and ≈85 GiB of VRAM. It costs speed: about 22% slower than the
-24,000 MiB command above on the eval runs (12.4-12.7 against 16.0-16.4 tok/s; these runs used a 32k window with short prompts and the newer llama.cpp build 29bf7a1b, the
-earlier ones 8k). Short chats run at 13-15 tok/s, longer copy and edit tasks at 11-13. Quality shows no significant difference from that command:
+About 200 GiB for the model (measured peak 200.0 GiB) plus room for the system, and ≈85 GiB of VRAM. It costs speed: about 3 to 5% slower at reading and 13 to 17% slower at writing
+than the recommended command ([speed by prompt length](EVALS.md)), and about 22% slower than the 24,000 MiB command above on the eval runs (12.4-12.7 against 16.0-16.4 tok/s; these runs used a 32k window with short prompts and the newer llama.cpp build 29bf7a1b, the
+earlier ones 8k). Short chats run at 13-15 tok/s, longer copy and edit tasks at 11-13. Quality shows no significant difference from the 24,000 MiB command:
 perplexity 3.2526 (identical), GSM8K 242/250 against 241, MMLU 420/500 against 412 (exact McNemar p = 1.0 and 0.10), the same 19/20 refusals.
 With a little less RAM than this, use the first command (≈184 GiB of experts in RAM plus overhead, ≈7 tok/s).
 
-Optional: a [custom llama.cpp build](docs/faster-cpu-kernels.md) with AVX-512 CPU kernels runs this lower-RAM command about 6-7% faster too, until a llama.cpp release includes them.
+Optional: a [custom llama.cpp build](docs/faster-cpu-kernels.md) with AVX-512 CPU kernels runs this smaller-cache command about 6-7% faster too, until a llama.cpp release includes them.
 
 **Two 96 GB cards (≈31 tok/s, same weights).** Keep the routed experts of 16 layers on the cards, 8 on each (layers
 1-8 and 33-40), and give the rest of the VRAM to the expert cache:
